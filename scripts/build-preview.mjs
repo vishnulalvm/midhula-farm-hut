@@ -3,7 +3,7 @@
 // sharing or dropping onto any static host. The Next.js app is the real build.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 mkdirSync('preview', { recursive: true });
 
@@ -21,6 +21,10 @@ await build({
 
 execFileSync('npx', ['@tailwindcss/cli', '-i', 'src/app/globals.css', '-o', 'preview/app.css', '--minify'], { stdio: 'inherit' });
 
+// self-hosted fonts: copy them over and make their URLs relative
+cpSync('public/fonts', 'preview/fonts', { recursive: true });
+writeFileSync('preview/app.css', readFileSync('preview/app.css', 'utf8').replaceAll('/fonts/', './fonts/'));
+
 writeFileSync('preview/index.html', `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -31,7 +35,7 @@ writeFileSync('preview/index.html', `<!DOCTYPE html>
 <meta name="description" content="Discover the beauty beneath the water. Explore ornamental fish from Midhula Farm Hut and order on WhatsApp.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..700&family=Instrument+Serif:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Plus+Jakarta+Sans:wght@300..700&display=swap">
 <link rel="stylesheet" href="./app.css">
 </head>
 <body>

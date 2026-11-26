@@ -187,11 +187,11 @@ function Site() {
 
       {/* always-on WhatsApp */}
       {count > 0 ? (
-        <button type="button" onClick={() => setBasket(true)} className="fixed bottom-5 right-5 z-40 flex h-14 items-center gap-2 rounded-full bg-aqua px-5 text-sm font-semibold text-abyss shadow-[0_12px_40px_-8px_rgba(0,0,0,0.7)] transition-transform hover:scale-[1.04]" data-ui>
+        <button type="button" onClick={() => setBasket(true)} className="fixed bottom-5 right-5 z-40 btn btn-solid btn-float" data-ui>
           <Icon.chat className="h-5 w-5" />Send enquiry ({count})
         </button>
       ) : (
-        <a href={whatsappLink(greetingMessage)} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-40 flex h-14 items-center gap-2 rounded-full bg-foam px-5 text-sm font-semibold text-abyss shadow-[0_12px_40px_-8px_rgba(0,0,0,0.7)] transition-transform hover:scale-[1.04]" aria-label="Chat on WhatsApp" data-ui>
+        <a href={whatsappLink(greetingMessage)} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-40 btn btn-solid btn-float" aria-label="Chat on WhatsApp" data-ui>
           <Icon.chat className="h-5 w-5" /><span className="hidden sm:inline">WhatsApp</span>
         </a>
       )}

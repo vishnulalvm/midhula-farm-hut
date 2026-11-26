@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "History of Wawa";
+  src: url("/fonts/history-of-wawa.otf") format("opentype");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+
 @theme {
   --color-abyss: #021019;
   --color-deep: #05263a;
@@ -7,8 +13,8 @@
   --color-aqua: #3fd0c6;
   --color-reed: #8ad6a6;
   --color-foam: #eaf6f3;
-  --font-display: "Instrument Serif", "Cormorant Garamond", Georgia, serif;
-  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "History of Wawa", "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 html { background: var(--color-abyss); color-scheme: dark; scroll-behavior: smooth; overflow-x: clip; }
@@ -60,18 +66,67 @@ main { overflow-x: clip; }
 .hairline { border-color: rgba(234, 246, 243, 0.13); }
 
 .btn {
+  position: relative; isolation: isolate; overflow: hidden;
   display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
-  min-height: 48px; padding: 0 1.5rem; border-radius: 999px;
-  font-size: 0.82rem; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600;
-  transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease, transform 0.3s ease;
+  min-height: 48px; padding: 0 1.6rem; border-radius: 999px;
+  font-size: 0.8rem; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600;
+  transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   cursor: pointer; white-space: nowrap;
 }
-.btn:active { transform: scale(0.98); }
-.btn-solid { background: var(--color-foam); color: var(--color-abyss); }
-.btn-solid:hover { background: var(--color-aqua); }
-.btn-ghost { border: 1px solid rgba(234, 246, 243, 0.38); color: var(--color-foam); background: rgba(2, 16, 25, 0.18); }
-.btn-ghost:hover { border-color: var(--color-aqua); color: var(--color-aqua); }
-.btn-sm { min-height: 40px; padding: 0 1.1rem; font-size: 0.72rem; }
+.btn svg { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.btn:hover svg { transform: translateX(3px); }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(0) scale(0.98); }
+.btn:focus-visible { outline: 2px solid var(--color-foam); outline-offset: 3px; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* primary: lit-from-above aqua, with a soft glow in the water around it */
+.btn-solid {
+  color: var(--color-abyss);
+  background: linear-gradient(135deg, #7be6d4 0%, var(--color-aqua) 48%, #23a9b4 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(2, 16, 25, 0.18),
+    0 10px 30px -10px rgba(63, 208, 198, 0.65),
+    0 2px 6px rgba(2, 16, 25, 0.35);
+}
+/* light sweeping across the surface on hover */
+.btn-solid::after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.5) 50%, transparent 65%);
+  transform: translateX(-120%); transition: transform 0.7s ease;
+}
+.btn-solid:hover::after { transform: translateX(120%); }
+.btn-solid:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -1px 0 rgba(2, 16, 25, 0.18),
+    0 16px 40px -10px rgba(63, 208, 198, 0.85),
+    0 2px 6px rgba(2, 16, 25, 0.35);
+}
+
+/* secondary: frosted glass */
+.btn-ghost {
+  color: var(--color-foam);
+  border: 1px solid rgba(234, 246, 243, 0.3);
+  background: linear-gradient(180deg, rgba(234, 246, 243, 0.12), rgba(234, 246, 243, 0.04));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.btn-ghost:hover {
+  color: var(--color-aqua); border-color: rgba(63, 208, 198, 0.8);
+  background: linear-gradient(180deg, rgba(63, 208, 198, 0.18), rgba(63, 208, 198, 0.06));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 30px -12px rgba(63, 208, 198, 0.6);
+}
+.btn-sm { min-height: 40px; padding: 0 1.15rem; font-size: 0.7rem; }
+/* floating action (WhatsApp / enquiry): these rules are unlayered, so they must restate `fixed` here */
+.btn-float { position: fixed; min-height: 56px; padding: 0 1.25rem; font-size: 0.875rem; letter-spacing: 0; text-transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn svg, .btn-solid::after { transition: none; }
+  .btn:hover, .btn:hover svg { transform: none; }
+  .btn-solid::after { display: none; }
+}
 
 .chip {
   display: inline-flex; align-items: center; min-height: 40px; padding: 0 1.05rem; border-radius: 999px;
