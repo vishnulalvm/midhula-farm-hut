@@ -52,7 +52,7 @@ main { overflow-x: clip; }
 
 /* ---------- reveals ---------- */
 .reveal { opacity: 0; transform: translate3d(0, 26px, 0); filter: blur(8px); transition: opacity 1.1s cubic-bezier(0.2, 0.7, 0.2, 1), transform 1.2s cubic-bezier(0.2, 0.7, 0.2, 1), filter 1.1s ease; transition-delay: var(--d, 0ms); will-change: opacity, transform; }
-.reveal.in { opacity: 1; transform: none; filter: none; }
+.reveal.in { opacity: 1; transform: none; filter: none; will-change: auto; }   /* release the layer once shown */
 /* fade only: no rise, no blur (used by the fish cards, which should not move as they scroll into view) */
 .reveal.reveal-fade { transform: none; filter: none; }
 
@@ -229,4 +229,15 @@ main { overflow-x: clip; }
   .uw-info { transform: none; }
   .uw-more, .uw-drawer { transition: none; }
   .water-panel[data-water-live] { animation: none; }
+}
+
+/* ---------- phones and tablets ----------
+   backdrop-filter has to re-blur everything behind it on every frame, and here
+   "everything behind it" is a live WebGL tank. On touch devices the frosted
+   surfaces use a slightly more opaque fill instead, which reads the same on
+   these dark backgrounds and costs nothing. Desktop is unchanged. */
+@media (hover: none) and (pointer: coarse) {
+  .panel { background: rgba(3, 26, 38, 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .btn-ghost { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .site-header-solid { background: rgba(2, 16, 25, 0.94) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }

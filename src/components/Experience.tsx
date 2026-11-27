@@ -122,7 +122,7 @@ function Site() {
       </div>
 
       {/* top bar */}
-      <header className={`fixed inset-x-0 top-0 z-40 flex items-center justify-between px-5 py-4 transition-colors duration-500 md:px-[3vw] ${immersiveActive ? '' : 'bg-abyss/80 backdrop-blur-md'}`} data-ui>
+      <header className={`fixed inset-x-0 top-0 z-40 flex items-center justify-between px-5 py-4 transition-colors duration-500 md:px-[3vw] ${immersiveActive ? '' : 'site-header-solid bg-abyss/80 backdrop-blur-md'}`} data-ui>
         <button type="button" onClick={() => scrollToId('enter')} className="font-display text-[1.25rem] uppercase tracking-[0.14em] text-foam on-water">{business.name}</button>
         <nav className="flex items-center gap-1 md:gap-2" aria-label="Main">
           {[['collection', 'Collection'], ['about', 'About'], ['contact', 'Contact']].map(([id, label]) => (

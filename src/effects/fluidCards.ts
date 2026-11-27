@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NOISE } from '../aquarium/glsl';
+import { frameIndex, isMobile } from '../lib/perf';
 
 /**
  * Underwater fish cards — the shared renderer.
@@ -64,7 +65,7 @@ ${NOISE}
 uniform sampler2D uTex;
 uniform vec4 uRect; uniform vec2 uMouse; uniform vec2 uCover; uniform vec2 uTilt;
 uniform vec3 uDrops[${DROPS}];
-uniform float uTime, uSeed, uSub, uReveal, uRadius;
+uniform float uTime, uSeed, uSub, uReveal, uRadius, uRipple;
 varying vec2 vP;
 
 float roundBox(vec2 p, vec2 hs, float r){
@@ -81,11 +82,13 @@ float surface(vec2 w, vec2 m, float asp){
   vec2 dm = w - m;
   h += 0.26*exp(-dot(dm, dm)*8.0)*uSub;
   // rings left behind by the pointer spread and die away
-  for(int i = 0; i < ${DROPS}; i++){
-    float age = t - uDrops[i].z;
-    if(age > 0.0 && age < 3.2){
-      float front = length(w - vec2(uDrops[i].x*asp, uDrops[i].y)) - age*0.5;
-      h += 0.13*sin(front*32.0)*exp(-front*front*36.0)*exp(-age*1.5);
+  if(uRipple > 0.5){   // skipped entirely while no ring is alive on this card
+    for(int i = 0; i < ${DROPS}; i++){
+      float age = t - uDrops[i].z;
+      if(age > 0.0 && age < 3.2){
+        float front = length(w - vec2(uDrops[i].x*asp, uDrops[i].y)) - age*0.5;
+        h += 0.13*sin(front*32.0)*exp(-front*front*36.0)*exp(-age*1.5);
+      }
     }
   }
   return h;
@@ -149,7 +152,16 @@ interface Card {
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
 export function createFluidCards(root: HTMLElement, canvas: HTMLCanvasElement): FluidHandle {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
+  // Phones: the card edges are already smoothed in the shader, so multisampling buys nothing there;
+  // the canvas also overhangs the viewport less and starts at a lower resolution cap.
+  const mobile = isMobile();
+  const margin = mobile ? 300 : MARGIN;
+  let cap = mobile ? 1.5 : 2;          // resolution cap; lowered on phones that cannot keep up
+  let share = false;                   // phones that still cannot keep up: take turns with the tank
+  let slow = 0, avg = 1/60, warm = 0;
+  let stableVh = window.innerHeight, seenW = window.innerWidth, cleared = true;
+  let sizedW = 0, sizedH = 0, sizedR = 0;
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !mobile, premultipliedAlpha: true });
   renderer.setClearColor(0x000000, 0);
   const scene = new THREE.Scene();
   const camera = new THREE.Camera();
@@ -221,7 +233,7 @@ export function createFluidCards(root: HTMLElement, canvas: HTMLCanvasElement): 
           uRect: { value: new THREE.Vector4() }, uMouse: { value: new THREE.Vector2(0.5, 0.5) }, uCover: { value: new THREE.Vector2(1, 1) },
           uTilt: { value: new THREE.Vector2() },
           uDrops: { value: Array.from({ length: DROPS }, () => new THREE.Vector3(0.5, 0.5, -100)) },
-          uTex: { value: null as THREE.Texture | null }, uSeed: { value: 0 }, uSub: { value: 0 }, uReveal: { value: 0 }, uRadius: { value: 18 },
+          uTex: { value: null as THREE.Texture | null }, uSeed: { value: 0 }, uSub: { value: 0 }, uReveal: { value: 0 }, uRadius: { value: 18 }, uRipple: { value: 0 },
         };
         const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: u as never, vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true }));
         mesh.frustumCulled = false; mesh.visible = false;
@@ -243,12 +255,23 @@ export function createFluidCards(root: HTMLElement, canvas: HTMLCanvasElement): 
       setTexture(c);
     });
     const W = rootW + PAD*2;
-    canvasH = Math.min(rootH + PAD*2, window.innerHeight + MARGIN*2);
-    const budget = Math.sqrt(5.5e6/Math.max(1, W*canvasH));
-    renderer.setPixelRatio(clamp(Math.min(window.devicePixelRatio || 1, 2, budget), 0.75, 2));
-    renderer.setSize(W, canvasH, false);
-    canvas.style.height = `${canvasH}px`;
-    shared.uCanvas.value.set(W, canvasH);
+    // phones: the address bar sliding away changes innerHeight mid-scroll; size for the tallest viewport seen
+    // so that never reallocates the canvas
+    if (window.innerWidth !== seenW) { seenW = window.innerWidth; stableVh = window.innerHeight; }
+    stableVh = mobile ? Math.max(stableVh, window.innerHeight) : window.innerHeight;
+    canvasH = Math.min(rootH + PAD*2, stableVh + margin*2);
+    const budget = Math.sqrt((mobile ? 2.4e6 : 5.5e6)/Math.max(1, W*canvasH));
+    const ratio = clamp(Math.min(window.devicePixelRatio || 1, cap, budget), 0.75, 2);
+    // Resizing reallocates and blanks the canvas, so only do it when its size really changed. A card
+    // opening its drawer changes the grid height on every frame of that animation, but not the canvas.
+    if (W !== sizedW || canvasH !== sizedH || ratio !== sizedR) {
+      sizedW = W; sizedH = canvasH; sizedR = ratio;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(W, canvasH, false);
+      canvas.style.height = `${canvasH}px`;
+      shared.uCanvas.value.set(W, canvasH);
+      cleared = true;
+    }
     placed = false;
   };
 
@@ -284,13 +307,29 @@ export function createFluidCards(root: HTMLElement, canvas: HTMLCanvasElement): 
   io.observe(root);
   const ro = new ResizeObserver(() => refresh());
   ro.observe(root);
-  window.addEventListener('resize', refresh);
+  // phones: a height-only change is the address bar, not a new layout (the ResizeObserver covers real ones)
+  const onResize = () => { if (!mobile || window.innerWidth !== seenW) refresh(); };
+  window.addEventListener('resize', onResize);
 
   const frame = (now: number) => {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
-    const dt = clamp((now - lastT)/1000, 0.001, 0.05); lastT = now;
-    if (!visible || document.hidden) return;
+    const raw = (now - lastT)/1000;
+    if (!visible || document.hidden) { lastT = now; return; }
+    if (mobile) {
+      // sustained average below ~48 fps: first draw fewer pixels, then alternate frames with the tank
+      if (++warm > 90) {
+        avg += (Math.min(raw, 0.1) - avg)*0.06;
+        if (avg > 0.0205) slow++; else slow = Math.max(0, slow - 1);
+        if (slow > 45) {
+          slow = 0; avg = 1/60;
+          if (cap > 1.15) { cap = 1.15; refresh(); } else share = true;
+        }
+      }
+      // lastT is kept, so the next frame covers both. A canvas that was just resized is blank and must be drawn now.
+      if (share && !cleared && frameIndex(now) % 2 === 0) return;
+    }
+    const dt = clamp(raw, 0.001, 0.05); lastT = now; cleared = false;
     time += dt;
     shared.uTime.value = time;
 
@@ -308,6 +347,7 @@ export function createFluidCards(root: HTMLElement, canvas: HTMLCanvasElement): 
       c.mesh.visible = on;
       if (!on) return;
       (c.u.uRect.value as THREE.Vector4).set(c.x + PAD, top, c.w, c.h);
+      c.u.uRipple.value = time - c.dropT < 3.3 ? 1 : 0;
       // hover state eases in and out at the same unhurried pace
       const want = c === hovered || (c.host !== null && c.host.hasAttribute('data-active')) ? 1 : 0;
       c.sub += (want - c.sub)*Math.min(1, dt*2.4);
@@ -341,7 +381,7 @@ export function createFluidCards(root: HTMLElement, canvas: HTMLCanvasElement): 
       disposed = true;
       cancelAnimationFrame(raf);
       io.disconnect(); ro.disconnect();
-      window.removeEventListener('resize', refresh);
+      window.removeEventListener('resize', onResize);
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerdown', onDown);
       root.removeEventListener('pointerleave', onLeave);

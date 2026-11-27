@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NOISE } from '../aquarium/glsl';
+import { isMobile } from '../lib/perf';
 
 /**
  * Water panel.
@@ -86,7 +87,8 @@ void main(){
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
 export function createWaterPanel(host: HTMLElement, canvas: HTMLCanvasElement): WaterPanelHandle {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
+  const mobile = isMobile();   // the panel's edge is smoothed in the shader, so phones skip multisampling
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !mobile, premultipliedAlpha: true });
   renderer.setClearColor(0x000000, 0);
   const u = {
     uSize: { value: new THREE.Vector2(1, 1) }, uPointer: { value: new THREE.Vector2(0.5, 0.5) },
@@ -112,7 +114,7 @@ export function createWaterPanel(host: HTMLElement, canvas: HTMLCanvasElement): 
     if (cw < 8 || ch < 8) return;                 // panel content not laid out yet
     if (cw !== w || ch !== h) {
       w = cw; h = ch;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
       renderer.setSize(w + WATER_PANEL_EDGE*2, h + WATER_PANEL_EDGE*2, false);
       u.uSize.value.set(w, h);
     }

@@ -322,8 +322,9 @@ export function buildWorld(scene: THREE.Scene, shared: Shared, xs: number, low: 
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   disposables.push(tri);
-  const bg = new THREE.Mesh(tri, mat({ vertexShader: BG_VS, fragmentShader: BG_FS, depthTest: false, depthWrite: false }));
-  bg.frustumCulled = false; bg.renderOrder = -1000; add(bg);
+  // drawn after everything solid, at the far plane, so the water is only shaded where nothing covers it
+  const bg = new THREE.Mesh(tri, mat({ vertexShader: BG_VS, fragmentShader: BG_FS, depthTest: true, depthWrite: false }));
+  bg.frustumCulled = false; bg.renderOrder = 500; add(bg);
   const rays = new THREE.Mesh(tri, mat({ vertexShader: BG_VS, fragmentShader: RAY_FS, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending }));
   rays.frustumCulled = false; rays.renderOrder = 1000; add(rays);
 
@@ -463,8 +464,13 @@ export function buildWorld(scene: THREE.Scene, shared: Shared, xs: number, low: 
   carpet(0, 3.2, 4.4, 3400); carpet(-1.8, -4.2, 3.6, 2400); carpet(1.8, -10.4, 3.6, 2400); carpet(0, -21, 5.6, 4200); carpet(-4.4, -15.6, 2.8, 1500); carpet(4.4, -16.6, 2.8, 1500);
 
   const bladeG = new THREE.PlaneGeometry(1, 1, 2, 8); bladeG.translate(0, 0.5, 0);
+  // carpet grass is a few centimetres tall: on light devices its blades use 3 segments instead of 8
+  const shortG = new THREE.PlaneGeometry(1, 1, 2, 3); shortG.translate(0, 0.5, 0);
+  const isShort = (b: Blade) => low && b.shape === 0 && b.h < 0.5;
   const plantMat = mat({ vertexShader: PLANT_VS, fragmentShader: PLANT_FS, side: THREE.DoubleSide });
-  blades.forEach((list) => {
+  const groups: [Blade[], THREE.BufferGeometry][] = [];
+  blades.forEach((zoneList) => { groups.push([zoneList.filter((b) => !isShort(b)), bladeG], [zoneList.filter(isShort), shortG]); });
+  groups.forEach(([list, bladeG]) => {
     if (!list.length) return;
     const g = new THREE.InstancedBufferGeometry();
     g.index = bladeG.index;
@@ -488,7 +494,7 @@ export function buildWorld(scene: THREE.Scene, shared: Shared, xs: number, low: 
     disposables.push(g);
     add(new THREE.Mesh(g, plantMat));
   });
-  disposables.push(bladeG);
+  disposables.push(bladeG, shortG);
 
   /* suspended particles */
   const nDust = low ? 380 : 900;

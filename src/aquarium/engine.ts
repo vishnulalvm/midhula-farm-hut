@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SPECIES, VARIANTS, fishGeometry, makeFishMaterials, disposeFishGeometry, type Shared, type SpeciesDef } from './fish';
 import { buildWorld, rng } from './world';
 import { createLiquidTitle } from './liquidTitle';
+import { frameIndex, isMobile } from '../lib/perf';
 
 export interface AquariumOptions {
   /** Called once the first frame is on screen. `portraits` maps catalogue id → rendered image (data URL). */
@@ -135,6 +136,7 @@ export function createAquarium(canvas: HTMLCanvasElement, opts: AquariumOptions 
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const low = coarse || window.innerWidth < 820 || (navigator.hardwareConcurrency || 8) <= 4;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const mobile = isMobile();
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, alpha: false, powerPreference: 'high-performance' });
   let dpr = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 1.75);
@@ -289,14 +291,15 @@ export function createAquarium(canvas: HTMLCanvasElement, opts: AquariumOptions 
   };
 
   /* ------------------------------ picking ------------------------------ */
+  // lastW / lastH are the canvas size in CSS px (kept current by resize()); reading them avoids a layout query per frame
   const project = (f: Fish) => {
     f.screen.copy(f.pos).project(camera);
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const w = lastW, h = lastH;
     return { x: (f.screen.x * 0.5 + 0.5) * w, y: (-f.screen.y * 0.5 + 0.5) * h, z: f.screen.z };
   };
   const pickAt = (x: number, y: number, slack: number): Fish | null => {
     let best: Fish | null = null, bestD = Infinity;
-    const h = canvas.clientHeight;
+    const h = lastH;
     const focal = (h * 0.5) / Math.tan((camera.fov * Math.PI) / 360);
     for (const f of all) {
       if (!f.interactive) continue;
@@ -340,7 +343,7 @@ export function createAquarium(canvas: HTMLCanvasElement, opts: AquariumOptions 
   window.addEventListener('resize', resize);
 
   /* ------------------------------ loop ------------------------------ */
-  let raf = 0, last = performance.now(), time = 0, frame = 0, slow = 0, disposed = false, ready = false, stepDown = false;
+  let raf = 0, last = performance.now(), time = 0, frame = 0, slow = 0, avg = 1 / 60, disposed = false, ready = false, stepDown = false;
   const tick = (now: number) => {
     if (disposed) return;
     raf = requestAnimationFrame(tick);
@@ -348,8 +351,9 @@ export function createAquarium(canvas: HTMLCanvasElement, opts: AquariumOptions 
     if (document.hidden) return;
     const dt = Math.min(rawDt, 0.05);
     frame++;
-    // behind the shop the tank is only a backdrop: half rate is plenty
-    if (curT > 1.06 && frame % 2 === 1) return;
+    // behind the shop the tank is only a backdrop: half rate is plenty. It takes the even
+    // frames of the shared counter, which leaves the odd ones to the shop cards (lib/perf.ts).
+    if (curT > 1.06 && frameIndex(now) % 2 === 1) return;
     const step = curT > 1.06 ? Math.min(rawDt * 2, 0.08) : dt;
     time += step;
     shared.uTime.value = time;
@@ -376,7 +380,7 @@ export function createAquarium(canvas: HTMLCanvasElement, opts: AquariumOptions 
     }
     if (selected) {
       const p = project(selected);
-      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const w = lastW, h = lastH;
       const dist = selected.pos.distanceTo(camera.position);
       const ok = p.z < 1 && p.x > -40 && p.x < w + 40 && p.y > -40 && p.y < h + 40 && dist < 17;
       lostFor = ok ? 0 : lostFor + Math.min(rawDt, 0.5);
@@ -398,8 +402,16 @@ export function createAquarium(canvas: HTMLCanvasElement, opts: AquariumOptions 
 
     if (!ready) { ready = true; opts.onReady?.(portraits); }
     // adaptive resolution: protect frame rate on weaker GPUs (applied before the next frame is drawn)
-    if (rawDt > 0.03) slow++; else slow = Math.max(0, slow - 1);
-    if (slow > 50 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); slow = 0; stepDown = true; }
+    if (!mobile) {
+      if (rawDt > 0.03) slow++; else slow = Math.max(0, slow - 1);
+      if (slow > 50 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); slow = 0; stepDown = true; }
+    } else if (frame > 90 && curT <= 1.06) {
+      // phones: react to a sustained average below ~48 fps (a few dropped frames in every
+      // second never trip the desktop rule above), and allow one step below 1x
+      avg += (Math.min(rawDt, 0.1) - avg) * 0.06;
+      if (avg > 0.0205) slow++; else slow = Math.max(0, slow - 1);
+      if (slow > 45 && dpr > 0.8) { dpr = Math.max(0.8, dpr - 0.25); slow = 0; avg = 1 / 60; stepDown = true; }
+    }
   };
 
   const portraits = renderPortraits();
